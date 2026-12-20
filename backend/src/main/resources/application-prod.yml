@@ -2,6 +2,20 @@
 # Datasource settings are deliberately not repeated here: SPRING_DATASOURCE_URL,
 # _USERNAME and _PASSWORD from that same file override the local-dev values in
 # application.yml, because OS environment variables outrank config files.
+spring:
+  datasource:
+    # Neon suspends its compute after 5 minutes without connection activity, and
+    # the free plan allows only 100 compute-hours a month. HikariCP's defaults
+    # (a fixed pool of 10 connections, each one replaced every ~30 minutes) open
+    # a new connection every few minutes, so the database never slept and used
+    # the whole allowance in about 17 days. Letting the pool shrink to zero when
+    # idle makes the app silent between visits; the first request after a quiet
+    # period just pays a ~1 s reconnect.
+    hikari:
+      maximum-pool-size: 5
+      # Below maximum-pool-size, so idle-timeout can retire idle connections.
+      minimum-idle: 0
+      idle-timeout: 60000
 server:
   # Caddy runs on the same machine and is the only client, so listen on the
   # loopback interface only. Even if a firewall rule is ever misconfigured,
