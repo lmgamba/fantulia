@@ -2,6 +2,8 @@
 
 A personal project in early development: a Spring Boot API, an Angular app and a local Postgres.
 
+Live: https://fantulia.com
+
 Requirements: Java 25, Node LTS, Docker.
 
 ## Run locally
@@ -27,3 +29,8 @@ cd frontend && npm run lint && npm test -- --watch=false && npm run test:functio
 ```
 
 CI runs the backend `verify`, plus frontend lint, tests and production build, on every pull request.
+
+## Deploy
+
+A push to `main` publishes the frontend (Cloudflare Pages) and, when `backend/` changes, the API
+(`.github/workflows/deploy-api.yml`). The server's configuration files are in `deploy/`.
