@@ -15,7 +15,8 @@ node_modules/
 **.md
 docs/
 spec/
-seed/
+# Leading slash: only the content folder at the root, not code packages named seed.
+/seed/
 
 # Kept even if docs/ tracking is turned back on later: this is the
 # author's private learning map.

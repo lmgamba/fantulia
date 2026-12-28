@@ -19,6 +19,16 @@ cd backend && ./mvnw spring-boot:run  # API: http://localhost:8080/api/health
 cd frontend && npm ci && npm start    # app: http://localhost:4200
 ```
 
+## Content
+
+Fandoms and quiz questions are data, not code, and are not part of this repository. With the files in `seed/`, load them into the local database (start the API once first, it creates the tables):
+
+```bash
+./scripts/load-content.sh
+```
+
+Set `DATABASE_URL` to load another database instead. Loading again updates what changed and switches off what was removed; nothing is deleted.
+
 ## Tests and checks
 
 ```bash
