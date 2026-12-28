@@ -13,5 +13,9 @@ spring:
       # Flyway owns the schema; Hibernate only validates entity mappings
       # against it and never creates/alters tables itself.
       ddl-auto: validate
+    # Spring's default keeps a database connection for the whole web request,
+    # including while the response is written. Off: connections are held only
+    # inside service transactions, which matters with a pool of 5.
+    open-in-view: false
   flyway:
     enabled: true
