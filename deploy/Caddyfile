@@ -1,0 +1,21 @@
+# Installed on the VM as /etc/caddy/Caddyfile.
+#
+# origin.fantulia.com is a DNS-only record (Cloudflare proxy off) so Let's Encrypt
+# can validate it directly; browsers never use this name. Caddy gets and renews
+# the HTTPS certificate on its own for any named site block.
+origin.fantulia.com {
+	# Shared-secret gate. The Cloudflare Pages Function adds X-Origin-Secret; anyone
+	# calling this host directly does not know it. The value comes from Caddy's
+	# environment (/etc/fantulia/caddy.env, loaded by a systemd drop-in) so the
+	# secret never lives in this file or in git.
+	@missing_secret not header X-Origin-Secret {env.ORIGIN_SECRET}
+	respond @missing_secret "Forbidden" 403
+
+	# The API listens on 127.0.0.1 only; Caddy is the single way in.
+	reverse_proxy 127.0.0.1:8080
+
+	# NOTE (feature 004): Caddy ignores an incoming X-Forwarded-For unless the
+	# sender is a trusted proxy, and replaces it with the address it was contacted
+	# from (a Cloudflare IP). The visitor IP must therefore travel in a different
+	# header (for example X-Client-IP) before rate limiting can use it.
+}

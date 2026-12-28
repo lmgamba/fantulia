@@ -1,0 +1,38 @@
+# Installed on the VM as /etc/systemd/system/fantulia-api.service.
+# systemd is the process supervisor: it starts the API at boot and restarts it
+# if it crashes, so no one has to log in to keep it running.
+[Unit]
+Description=Fantulia API (Spring Boot)
+# Wait for the network: Flyway connects to the database on startup.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=fantulia
+Group=fantulia
+WorkingDirectory=/opt/fantulia
+
+# Database URL, user, password and the "prod" profile. systemd reads this file as
+# root and passes the values to the process, so the app account needs no read
+# access to it. Spring Boot maps SPRING_DATASOURCE_* onto spring.datasource.*.
+EnvironmentFile=/etc/fantulia/env
+
+# The VM has about 1 GB of RAM (Always Free x86 shape) shared with Caddy, so the
+# heap is capped. SerialGC has the smallest footprint for a small single-core
+# heap; ExitOnOutOfMemoryError makes the JVM die cleanly so Restart= kicks in
+# instead of leaving a half-working process.
+ExecStart=/usr/bin/java -Xms128m -Xmx384m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -jar /opt/fantulia/fantulia-api.jar
+
+# A JVM stopped by SIGTERM exits with 143; that is a normal stop, not a failure.
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=5
+
+# Hardening: the API needs no extra privileges and only has to write to /tmp.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
