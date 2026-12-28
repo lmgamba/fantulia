@@ -13,16 +13,20 @@ import org.testcontainers.utility.DockerImageName;
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
 
+	// static: one container for the whole test run. Spring only shares beans
+	// between test classes with identical settings, so without this every
+	// differently configured test would start its own Postgres. Tests that
+	// write rows must therefore empty the tables they use first.
+	private static final PostgreSQLContainer POSTGRES =
+			new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine"));
+
 	// @ServiceConnection: Spring Boot auto-detects this as a Postgres
 	// connection and wires the datasource to point at the container's
 	// mapped port/credentials — no manual @DynamicPropertySource needed.
-	// Spring's test context caching means every test class that @Imports
-	// this same configuration shares one running container instead of
-	// starting a fresh one per class.
 	@Bean
 	@ServiceConnection
 	PostgreSQLContainer postgresContainer() {
-		return new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine"));
+		return POSTGRES;
 	}
 
 }

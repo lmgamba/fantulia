@@ -28,6 +28,9 @@
 	</scm>
 	<properties>
 		<java.version>25</java.version>
+		<!-- There are two main methods (the API and the content SQL generator), so the
+		     jar has to be told which one starts the application. -->
+		<start-class>com.fantulia.backend.BackendApplication</start-class>
 	</properties>
 	<dependencies>
 		<dependency>
