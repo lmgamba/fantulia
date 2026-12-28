@@ -1,0 +1,97 @@
+name: Deploy API
+
+# Publishes the backend to the VM. The frontend is not here: Cloudflare Pages
+# builds it from the repo on its own. workflow_dispatch allows a manual re-run.
+on:
+  push:
+    branches: [main]
+    # Only changes that alter the jar (or this file): a restart costs about a
+    # minute of downtime.
+    paths:
+      - "backend/**"
+      - ".github/workflows/deploy-api.yml"
+  workflow_dispatch:
+
+# The job only reads the code.
+permissions:
+  contents: read
+
+# Two deploys must never write the jar at once; let the running one finish.
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # A manual run from another branch must not reach production.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      # Tests are not repeated: branch protection runs them before a merge.
+      - name: Build jar
+        working-directory: backend
+        run: ./mvnw -B -DskipTests package
+
+      # The VM's host key is pinned from a secret instead of trusting whatever
+      # answers on first contact.
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d "$HOME/.ssh"
+          (umask 077; printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/deploy_key")
+          printf '%s\n' "$VM_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+
+      - name: Upload jar
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          scp -i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            backend/target/*.jar "$VM_USER@$VM_HOST:/opt/fantulia/fantulia-api.jar.new"
+
+      # mv is atomic, so the service never sees a half-written jar. The previous
+      # one stays as .prev for a manual rollback.
+      - name: Swap jar and restart
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          ssh -i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" "$VM_USER@$VM_HOST" '
+            set -e
+            cd /opt/fantulia
+            if [ -f fantulia-api.jar ]; then cp fantulia-api.jar fantulia-api.jar.prev; fi
+            mv fantulia-api.jar.new fantulia-api.jar
+            sudo /usr/bin/systemctl restart fantulia-api
+          '
+
+      # Spring takes about 45 s to start on this VM, so poll for up to 5 minutes.
+      # Matching the version proves the NEW jar is the one answering.
+      - name: Wait for the new version
+        env:
+          ORIGIN_SECRET: ${{ secrets.ORIGIN_SECRET }}
+        run: |
+          for attempt in $(seq 1 30); do
+            version=$(curl -fsS -m 10 -H "X-Origin-Secret: $ORIGIN_SECRET" \
+              https://origin.fantulia.com/api/health | jq -r '.version // empty') || version=""
+            if [ -n "$version" ] && [[ "$GITHUB_SHA" == "$version"* ]]; then
+              echo "Version $version is live"
+              exit 0
+            fi
+            echo "Attempt $attempt: not up yet"
+            sleep 10
+          done
+          echo "::error::The new version never answered. See docs for rollback to fantulia-api.jar.prev."
+          exit 1
